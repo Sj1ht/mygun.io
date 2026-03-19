@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Mygun.io Rebuild</title>
+<style>
+body { margin:0; background:#eee; }
+canvas { display:block; margin:auto; background:#ddd; }
+</style>
+</head>
+<body>
+
+<canvas id="game" width="900" height="500"></canvas>
+
+<script>
+const c = document.getElementById("game");
+const ctx = c.getContext("2d");
+
+let keys = {};
+document.addEventListener("keydown", e=>keys[e.key.toLowerCase()]=true);
+document.addEventListener("keyup", e=>keys[e.key.toLowerCase()]=false);
+
+let player = createPlayer(100,300,"blue",true);
+let bots = [
+    createPlayer(600,300,"red"),
+    createPlayer(400,200,"green")
+];
+
+let bullets = [];
+let powerups = [];
+
+let platforms = [
+    {x:0,y:450,w:900,h:50},
+    {x:200,y:350,w:200,h:20},
+    {x:500,y:300,w:200,h:20}
+];
+
+function createPlayer(x,y,color,isPlayer=false){
+    return {
+        x,y,w:20,h:40,
+        vx:0,vy:0,
+        hp:100,
+        color,
+        isPlayer,
+        onGround:false,
+        shield:0,
+        invisible:0
+    }
+}
+
+// shooting
+c.addEventListener("click", ()=>{
+    shoot(player,5);
+});
+
+function shoot(p,speed){
+    bullets.push({
+        x:p.x+10,
+        y:p.y+20,
+        vx:speed*(p.isPlayer?1:-1),
+        owner:p
+    });
+}
+
+// powerups spawn
+setInterval(()=>{
+    let types = ["shield","ghost","heal"];
+    powerups.push({
+        x:Math.random()*800,
+        y:100,
+        type:types[Math.floor(Math.random()*types.length)]
+    });
+},4000);
+
+function updatePlayer(p){
+    if(p.isPlayer){
+        if(keys["a"]) p.vx=-3;
+        else if(keys["d"]) p.vx=3;
+        else p.vx=0;
+
+        if(keys["w"] && p.onGround){
+            p.vy=-10;
+            p.onGround=false;
+        }
+    } else {
+        // bot AI
+        let target = player;
+        p.vx = target.x < p.x ? -2 : 2;
+
+        if(Math.random()<0.01 && p.onGround){
+            p.vy=-10;
+        }
+
+        if(Math.random()<0.02){
+            shoot(p,-5);
+        }
+    }
+
+    p.vy += 0.5;
+    p.x += p.vx;
+    p.y += p.vy;
+
+    p.onGround=false;
+
+    for(let plat of platforms){
+        if(p.x < plat.x+plat.w &&
+           p.x+p.w > plat.x &&
+           p.y < plat.y+plat.h &&
+           p.y+p.h > plat.y){
+            p.y = plat.y - p.h;
+            p.vy = 0;
+            p.onGround=true;
+        }
+    }
+
+    if(p.shield>0) p.shield--;
+    if(p.invisible>0) p.invisible--;
+}
+
+// bullets
+function updateBullets(){
+    for(let b of bullets){
+        b.x += b.vx;
+
+        let targets = [player,...bots];
+        for(let t of targets){
+            if(t !== b.owner &&
+               b.x < t.x+t.w &&
+               b.x > t.x &&
+               b.y < t.y+t.h &&
+               b.y > t.y){
+                
+                if(t.shield<=0){
+                    t.hp -= 10;
+                }
+                b.hit = true;
+            }
+        }
+    }
+    bullets = bullets.filter(b=>!b.hit && b.x>0 && b.x<900);
+}
+
+// powerups
+function updatePowerups(){
+    for(let p of powerups){
+        let players = [player,...bots];
+        for(let pl of players){
+            if(pl.x < p.x+10 &&
+               pl.x+pl.w > p.x &&
+               pl.y < p.y+10 &&
+               pl.y+pl.h > p.y){
+
+                if(p.type==="shield") pl.shield=300;
+                if(p.type==="ghost") pl.invisible=300;
+                if(p.type==="heal") pl.hp=100;
+
+                p.used=true;
+            }
+        }
+    }
+    powerups = powerups.filter(p=>!p.used);
+}
+
+function update(){
+    updatePlayer(player);
+    bots.forEach(updatePlayer);
+    updateBullets();
+    updatePowerups();
+}
+
+function drawPlayer(p){
+    if(p.invisible>0 && !p.isPlayer) return;
+
+    ctx.fillStyle = p.shield>0 ? "cyan" : p.color;
+    ctx.fillRect(p.x,p.y,p.w,p.h);
+}
+
+function draw(){
+    ctx.clearRect(0,0,900,500);
+
+    ctx.fillStyle="orange";
+    platforms.forEach(p=>ctx.fillRect(p.x,p.y,p.w,p.h));
+
+    drawPlayer(player);
+    bots.forEach(drawPlayer);
+
+    ctx.fillStyle="black";
+    bullets.forEach(b=>ctx.fillRect(b.x,b.y,5,5));
+
+    // powerups
+    powerups.forEach(p=>{
+        ctx.fillStyle = p.type==="shield"?"cyan":
+                        p.type==="ghost"?"purple":"green";
+        ctx.fillRect(p.x,p.y,10,10);
+    });
+
+    // HP bar
+    ctx.fillStyle="red";
+    ctx.fillRect(20,20,player.hp*2,10);
+}
+
+function loop(){
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
